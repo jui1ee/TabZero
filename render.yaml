@@ -1,0 +1,26 @@
+# Render Blueprint for the TabZero backend (Docker).
+# In Render: New + -> Blueprint -> connect this repo. Set the `sync: false` secrets
+# in the dashboard. Render injects PORT automatically; the app binds to it.
+services:
+  - type: web
+    name: tabzero-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: DB_URL          # jdbc:postgresql://<neon-direct-host>/<db>?sslmode=require
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET      # generated once by Render; keep it stable
+        generateValue: true
+      - key: CORS_ALLOWED_ORIGINS   # e.g. https://tabzero.pages.dev
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAME_SITE
+        value: "None"

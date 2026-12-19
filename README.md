@@ -116,7 +116,13 @@ Open http://localhost:5173, create an account, and start saving links.
 | `DB_USERNAME` / `DB_PASSWORD` | Database credentials |
 | `JWT_SECRET` | HMAC signing secret for access tokens (≥ 32 bytes) |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed browser origins |
-| `PORT` | HTTP port (default 8080) |
+| `COOKIE_SECURE` | `true` over HTTPS (sets the refresh cookie's Secure flag) |
+| `COOKIE_SAME_SITE` | `Lax` (same-origin / dev proxy) or `None` (cross-site; forces Secure) |
+| `COOKIE_DOMAIN` | Optional cookie domain; blank = host-only |
+| `PORT` | HTTP port (default 8080; Render injects this automatically) |
+
+The web app reads one build-time variable, `VITE_API_BASE_URL`: leave it empty for
+local dev (the dev server proxies `/api`); set it to the backend origin in production.
 
 Full list and placeholders: [`backend/.env.example`](./backend/.env.example).
 
@@ -140,14 +146,30 @@ cd frontend && npm run build   # type-check + production build
 
 ## Deployment
 
-A free-tier-friendly target (see [`PRODUCT.md` §14](./PRODUCT.md)):
-- **Frontend:** Cloudflare Pages (static build of `frontend/`).
-- **Backend:** Render free web service (`backend/Dockerfile`).
-- **Database:** Neon free PostgreSQL.
+A free-tier-friendly target (see [`PRODUCT.md` §14](./PRODUCT.md)): **Neon** database,
+**Render** backend, **Cloudflare Pages** frontend. The frontend and backend live on
+different domains, so this is a cross-site setup.
 
-For cross-site production (frontend and backend on different domains), set the refresh
-cookie to `SameSite=None; Secure` via `tabzero.security.cookie.*` and configure
-`CORS_ALLOWED_ORIGINS`.
+**1. Database (Neon).** Use the **direct** (non-pooled) connection string for
+`DB_URL`/`DB_USERNAME`/`DB_PASSWORD`. Flyway applies the schema on first boot.
+
+**2. Backend (Render).** A blueprint is included at [`render.yaml`](./render.yaml):
+in Render, *New + → Blueprint* → connect this repo. Fill in the `sync: false` secrets
+(DB + `CORS_ALLOWED_ORIGINS` = your Pages URL); `JWT_SECRET` is generated once, and
+`COOKIE_SECURE=true` / `COOKIE_SAME_SITE=None` are preset for cross-site cookies. The
+health check path is `/actuator/health`. You get e.g. `https://tabzero-api.onrender.com`.
+
+**3. Frontend (Cloudflare Pages).** Connect the repo → root directory `frontend`,
+build command `npm run build`, output `dist`, and set build variable
+`VITE_API_BASE_URL` to the Render URL. SPA deep links are handled by
+[`frontend/public/_redirects`](./frontend/public/_redirects). You get e.g.
+`https://tabzero.pages.dev` — put that in the backend's `CORS_ALLOWED_ORIGINS`.
+
+**4. Verify.** Open the Pages URL, register, save a link, confirm it processes and
+search works.
+
+> Free tiers sleep when idle: the first request after inactivity (and the first DB hit)
+> can take 30–60s. Fine for a demo; not a production SLA.
 
 ---
 
