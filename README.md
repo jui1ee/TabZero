@@ -2,38 +2,46 @@
 
 **Everything worth remembering, in one place.**
 
-TabZero is a private, personal "internet memory": save a URL from the web app, and
-TabZero stores the original source, enriches it with best-effort metadata in the
-background, and makes it easy to organise (collections, tags, notes) and find again
-(full-text search) — without ever requiring AI.
-
-This repository currently implements **Release 0 + Release 1** of the product
-specification in [`PRODUCT.md`](./PRODUCT.md): a secure Spring Boot backend and a
-React web application. The Chrome extension, Android app, provider integrations and
-AI features are planned for later releases.
+TabZero is a private, personal "internet memory". Save any link from the web app and
+TabZero keeps the original source, enriches it with page metadata in the background,
+and lets you organise it (collections, tags, notes) and find it again later with
+full-text search. It's a full-stack application: a secure Spring Boot API backed by
+PostgreSQL, and a React + TypeScript web app.
 
 ---
 
-## Features (implemented)
+## Why TabZero
 
-- **Accounts & auth** — email/password registration & login, BCrypt hashing,
-  short-lived JWT access tokens, rotating refresh tokens in an HttpOnly cookie,
+- **Nothing gets lost.** The original URL is saved immediately and kept even if the
+  page later changes or a background fetch fails.
+- **Saving is effortless.** Paste a link; TabZero fetches the title, description,
+  site name and thumbnail for you — no manual tagging required to make it useful.
+- **Finding is fast.** Full-text search across titles, descriptions, notes and domains,
+  with filters for status, tags, collections, stars and more.
+- **It's organised your way.** Group saves into collections, label them with tags,
+  add private notes, mark reading status, star and archive.
+- **It's private.** Every item is scoped to your account and derived only from your
+  validated session — no one else can see your library.
+
+---
+
+## What it does
+
+- **Accounts & auth** — email/password registration and login with BCrypt hashing,
+  short-lived JWT access tokens, rotating refresh tokens in an HttpOnly cookie, and
   logout/revocation.
-- **Universal save** — save any http/https URL; conservative URL normalisation and
-  per-user duplicate detection; the original URL is kept even if enrichment fails.
-- **Background metadata extraction** — a PostgreSQL-backed job queue fetches each
-  page (title, description, Open Graph, site name, thumbnail) with SSRF protection,
+- **Universal save** — save any http/https URL with conservative URL normalisation and
+  per-user duplicate detection; the original URL is preserved even if enrichment fails.
+- **Background metadata extraction** — a PostgreSQL-backed job queue fetches each page
+  (title, description, Open Graph tags, site name, thumbnail) with SSRF protection,
   bounded retries and backoff.
-- **Library** — inbox, item detail, edit title/description/note, reading status,
-  star, archive, soft-delete.
-- **Collections & tags** — create/rename/delete; add items to many collections;
-  case-insensitive per-user tag names.
+- **Library** — inbox, item detail, edit title/description/note, reading status, star,
+  archive and soft-delete.
+- **Collections & tags** — create, rename and delete; add items to multiple
+  collections; case-insensitive per-user tag names.
 - **Search** — PostgreSQL full-text search with filters (status, source, tag,
-  collection, starred/archived, date range) and relevance/newest/oldest/title sorting.
-- **Private by default** — every record is scoped to the authenticated user, derived
-  only from the validated token.
-
-See [`PRODUCT.md`](./PRODUCT.md) for the full roadmap and acceptance criteria.
+  collection, starred/archived, date range) and relevance / newest / oldest / title
+  sorting.
 
 ---
 
@@ -46,11 +54,11 @@ See [`PRODUCT.md`](./PRODUCT.md) for the full roadmap and acceptance criteria.
 | Frontend  | React 18, TypeScript, Vite, React Router |
 | Auth      | JWT access tokens + rotating refresh tokens (custom, in-backend) |
 | Tests     | JUnit 5, AssertJ, Mockito, Testcontainers |
-| CI        | GitHub Actions |
+| CI        | GitHub Actions (backend build + tests, frontend build) |
 
-> **Note on Java version:** the product spec targets Java 21; this build currently
-> compiles and runs on **Java 17** (fully supported by Spring Boot 4). Bumping to 21
-> is a one-line change in `backend/pom.xml`.
+The backend is a **modular monolith**: each domain (`auth`, `user`, `item`, `content`,
+`collection`, `tag`, `search`, `processing`, `common`) owns its controllers, services,
+repositories and entities.
 
 ---
 
@@ -61,14 +69,13 @@ TabZero/
 ├── backend/          # Spring Boot API (modular monolith)
 ├── frontend/         # React + TypeScript web app
 ├── infra/            # docker-compose for local Postgres + backend
-├── docs/             # architecture, schema, API, security, decisions (ADRs)
-├── .github/workflows # CI
-└── PRODUCT.md        # full product specification
+├── docs/             # architecture, database schema, API, security, decisions (ADRs)
+└── render.yaml       # Render deployment blueprint for the backend
 ```
 
-The backend is a **modular monolith**; each domain (`auth`, `user`, `item`,
-`content`, `collection`, `tag`, `search`, `processing`, `common`) owns its
-controllers, services, repositories and entities. See [docs/architecture.md](./docs/architecture.md).
+Design and reference docs live in [`docs/`](./docs): [architecture](./docs/architecture.md),
+[database schema](./docs/database-schema.md), [API reference](./docs/api.md),
+[security](./docs/security.md), and the [decision records](./docs/decisions).
 
 ---
 
@@ -90,7 +97,7 @@ cp .env.example .env     # then fill in DB_URL / DB_USERNAME / DB_PASSWORD / JWT
 `.env` is git-ignored and loaded automatically (`spring.config.import`). In hosted
 environments, inject the same keys as real environment variables instead.
 
-**Prefer Docker for the database?**
+Prefer Docker for the database (and the backend)?
 
 ```bash
 docker compose -f infra/docker-compose.yml up --build   # Postgres + backend
@@ -106,9 +113,7 @@ npm run dev              # http://localhost:5173, proxies /api to the backend
 
 Open http://localhost:5173, create an account, and start saving links.
 
----
-
-## Environment variables
+### Environment variables
 
 | Variable | Description |
 |----------|-------------|
@@ -119,84 +124,52 @@ Open http://localhost:5173, create an account, and start saving links.
 | `COOKIE_SECURE` | `true` over HTTPS (sets the refresh cookie's Secure flag) |
 | `COOKIE_SAME_SITE` | `Lax` (same-origin / dev proxy) or `None` (cross-site; forces Secure) |
 | `COOKIE_DOMAIN` | Optional cookie domain; blank = host-only |
-| `PORT` | HTTP port (default 8080; Render injects this automatically) |
+| `PORT` | HTTP port (default 8080) |
 
 The web app reads one build-time variable, `VITE_API_BASE_URL`: leave it empty for
-local dev (the dev server proxies `/api`); set it to the backend origin in production.
+local dev (the dev server proxies `/api`); set it to the backend origin when the
+frontend is deployed on a different domain. Full placeholders:
+[`backend/.env.example`](./backend/.env.example).
 
-Full list and placeholders: [`backend/.env.example`](./backend/.env.example).
-
----
-
-## Tests
+### Tests
 
 ```bash
-cd backend
-./mvnw verify            # unit tests always; integration tests when Docker is available
+cd backend && ./mvnw verify      # unit tests always; Testcontainers integration tests when Docker is available
+cd frontend && npm run build     # type-check + production build
 ```
 
-Integration tests use **Testcontainers** and are automatically skipped when Docker is
-not reachable (so they pass locally without Docker and run in CI). Frontend:
-
-```bash
-cd frontend && npm run build   # type-check + production build
-```
+Integration tests use Testcontainers and are automatically skipped when Docker is not
+reachable, so they pass locally without Docker and run in CI.
 
 ---
 
 ## Deployment
 
-A free-tier-friendly target (see [`PRODUCT.md` §14](./PRODUCT.md)): **Neon** database,
-**Render** backend, **Cloudflare Pages** frontend. The frontend and backend live on
-different domains, so this is a cross-site setup.
+The app deploys to free tiers as **Neon** (database) + **Render** (backend) +
+**Cloudflare Pages** (frontend):
 
-**1. Database (Neon).** Use the **direct** (non-pooled) connection string for
-`DB_URL`/`DB_USERNAME`/`DB_PASSWORD`. Flyway applies the schema on first boot.
-
-**2. Backend (Render).** A blueprint is included at [`render.yaml`](./render.yaml):
-in Render, *New + → Blueprint* → connect this repo. Fill in the `sync: false` secrets
-(DB + `CORS_ALLOWED_ORIGINS` = your Pages URL); `JWT_SECRET` is generated once, and
-`COOKIE_SECURE=true` / `COOKIE_SAME_SITE=None` are preset for cross-site cookies. The
-health check path is `/actuator/health`. You get e.g. `https://tabzero-api.onrender.com`.
-
-**3. Frontend (Cloudflare Pages).** Connect the repo → root directory `frontend`,
-build command `npm run build`, output `dist`, and set build variable
-`VITE_API_BASE_URL` to the Render URL. SPA deep links are handled by
-[`frontend/public/_redirects`](./frontend/public/_redirects). You get e.g.
-`https://tabzero.pages.dev` — put that in the backend's `CORS_ALLOWED_ORIGINS`.
-
-**4. Verify.** Open the Pages URL, register, save a link, confirm it processes and
-search works.
-
-> Free tiers sleep when idle: the first request after inactivity (and the first DB hit)
-> can take 30–60s. Fine for a demo; not a production SLA.
+1. **Database (Neon).** Use the **direct** (non-pooled) connection string for
+   `DB_URL` / `DB_USERNAME` / `DB_PASSWORD`. Flyway applies the schema on first boot.
+2. **Backend (Render).** A blueprint is included at [`render.yaml`](./render.yaml):
+   *New + → Blueprint* → connect this repo, fill in the DB secrets and set
+   `CORS_ALLOWED_ORIGINS` to your Pages URL. `JWT_SECRET` is generated once, and
+   `COOKIE_SECURE=true` / `COOKIE_SAME_SITE=None` are preset for cross-site cookies.
+   Health check path: `/actuator/health`.
+3. **Frontend (Cloudflare Pages).** Root directory `frontend`, build command
+   `npm run build`, output `dist`, and build variable `VITE_API_BASE_URL` set to the
+   Render URL. SPA deep links are handled by
+   [`frontend/public/_redirects`](./frontend/public/_redirects).
 
 ---
 
-## Security & privacy highlights
+## Security & privacy
 
-- Passwords hashed with BCrypt; refresh tokens stored only as SHA-256 hashes.
-- User identity is always derived from the validated token, never from client input.
+- Passwords hashed with BCrypt; refresh tokens stored only as SHA-256 hashes and
+  rotated on every use.
+- User identity is always derived from the validated token, never from client input,
+  and every query is scoped to the authenticated user.
 - The URL fetcher blocks loopback/private/link-local destinations (SSRF) and
   re-validates every redirect; fetched HTML is parsed as data, never executed.
 - Secrets live in environment variables / `.env` (git-ignored), never in the repo.
 
-Details: [docs/security.md](./docs/security.md).
-
----
-
-## Known limitations
-
-- Java 17 instead of the spec's Java 21 (see note above).
-- Metadata extraction is best-effort and HTML-only for now (no YouTube/GitHub/Reddit
-  API enrichment yet).
-- No OAuth, email verification, password reset, AI, Chrome extension or Android app
-  yet — these are later releases in `PRODUCT.md`.
-- SSRF DNS validation does not yet pin the resolved IP for the actual connection
-  (small TOCTOU window); documented for a future hardening pass.
-
-## Roadmap
-
-Release 2 (capture everywhere: Chrome extension, Android share), Release 3 (AI
-summaries/tags), Release 4 (OAuth, password reset, export, public beta). See
-[`PRODUCT.md` §16](./PRODUCT.md).
+More detail in [docs/security.md](./docs/security.md).
