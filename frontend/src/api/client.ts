@@ -9,7 +9,11 @@ import type {
   User,
 } from "./types";
 
-const BASE = "/api/v1";
+// In dev VITE_API_BASE_URL is empty, so requests go to the relative "/api/v1" that the
+// Vite dev server proxies. In production (frontend and backend on different domains) set
+// VITE_API_BASE_URL to the backend origin, e.g. https://tabzero-api.onrender.com.
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+const BASE = `${API_ORIGIN}/api/v1`;
 
 let accessToken: string | null = null;
 

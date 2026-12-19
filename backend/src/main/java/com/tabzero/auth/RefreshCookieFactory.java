@@ -32,10 +32,14 @@ public class RefreshCookieFactory {
     }
 
     private ResponseCookie.ResponseCookieBuilder base(String value) {
+        String sameSite = cookieProperties.getSameSite();
+        // Browsers reject a SameSite=None cookie unless it is also Secure; enforce that
+        // here so a cross-site deployment cannot silently fail to set the refresh cookie.
+        boolean secure = cookieProperties.isSecure() || "None".equalsIgnoreCase(sameSite);
         ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(COOKIE_NAME, value)
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
-                .sameSite(cookieProperties.getSameSite())
+                .secure(secure)
+                .sameSite(sameSite)
                 .path(COOKIE_PATH);
         if (StringUtils.hasText(cookieProperties.getDomain())) {
             builder.domain(cookieProperties.getDomain());
