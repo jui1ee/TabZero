@@ -1,0 +1,40 @@
+# Local full-stack development: PostgreSQL + the Spring Boot backend.
+# Usage: docker compose -f infra/docker-compose.yml up --build
+# The web frontend runs separately with `npm run dev` (it proxies /api to :8080).
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tabzero
+      POSTGRES_PASSWORD: tabzero
+      POSTGRES_DB: tabzero
+    ports:
+      - "5432:5432"
+    volumes:
+      - tabzero-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tabzero"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ../backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/tabzero
+      DB_USERNAME: tabzero
+      DB_PASSWORD: tabzero
+      # Development-only secret. Override in any shared/public environment.
+      JWT_SECRET: local-docker-compose-dev-secret-change-me-0123456789
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      PORT: 8080
+    ports:
+      - "8080:8080"
+
+volumes:
+  tabzero-db:
