@@ -1,0 +1,31 @@
+# Root-level ignores (per-module .gitignore files handle their own build output)
+
+### Secrets / local env ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+### Local tool settings ###
+.claude/settings.local.json
+
+### OS / editor ###
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+
+### Node / frontend ###
+node_modules/
+dist/
+build/
+*.local
+
+### Java / Maven ###
+target/
+
+### Logs ###
+*.log
+logs/
